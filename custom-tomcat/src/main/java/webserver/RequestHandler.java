@@ -1,98 +1,43 @@
 package webserver;
 
-import http.util.HttpMethod;
-import http.util.HttpRequestUtils;
-import http.util.HttpRequestParser;
-import http.util.HttpRequestParser.PathParserResult;
-import http.util.HttpResponseBuilder.HttpResponse;
-import http.util.HttpResponseBuilder;
+import http.HttpRequest;
+import http.HttpResponse;
 
-import java.io.*;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.Socket;
-import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-public class RequestHandler implements Runnable{
-    Socket connection;
+public class RequestHandler implements Runnable {
     private static final Logger log = Logger.getLogger(RequestHandler.class.getName());
 
-    public RequestHandler(Socket connection) {
+    private final Socket connection;
+    private final RequestMapper requestMapper;
+
+    public RequestHandler(Socket connection, RequestMapper requestMapper) {
         this.connection = connection;
+        this.requestMapper = requestMapper;
     }
-    public MemoryUserController memoryUserController = MemoryUserController.getInstance();
 
     @Override
     public void run() {
         log.log(Level.INFO, "New Client Connect! Connected IP : " + connection.getInetAddress() + ", Port : " + connection.getPort());
-        try (InputStream in = connection.getInputStream(); OutputStream out = connection.getOutputStream()){
+        try (connection;
+             InputStream in = connection.getInputStream();
+             OutputStream out = connection.getOutputStream()) {
             BufferedReader br = new BufferedReader(new InputStreamReader(in));
-            DataOutputStream dos = new DataOutputStream(out);
 
-            HttpRequestParser.HttpRequest httpRequest = HttpRequestParser.ParseRequest(br);
-            PathParserResult pathParserResult = HttpRequestParser.pathParser(httpRequest.requestLine().path());
+            HttpRequest request = HttpRequest.from(br);
+            HttpResponse response = new HttpResponse(out);
 
-            String parsedPath = routingPath(pathParserResult.path());
-            HttpMethod method = httpRequest.requestLine().method();
-            Map<String, String> parameters = HttpRequestUtils.parseQueryParameter(
-                    method == HttpMethod.GET ? pathParserResult.queryString() : httpRequest.body()
-                    );
-
-            HttpResponse httpResponse = null;
-
-            if(httpRequest.requestLine().path().equals("/user/signup") && method == HttpMethod.GET) {
-                String userId = parameters.get("userId");
-                String password = parameters.get("password");
-                String name = parameters.get("name");
-                String email = parameters.get("email");
-
-                memoryUserController.signup(userId, password, name, email);
-                httpResponse = HttpResponseBuilder.response302("/index.html");
-            }else if(httpRequest.requestLine().path().equals("/user/login") && method == HttpMethod.POST) {
-                String userId = parameters.get("userId");
-                String password = parameters.get("password");
-
-                boolean loginResult = memoryUserController.login(userId, password);
-                if(loginResult) {
-                    httpResponse = HttpResponseBuilder.response302("/index.html");
-                    httpResponse.addHeader("Set-Cookie", "logined=true");
-                    httpResponse.addHeader("Path", "/");
-                }else{
-                    httpResponse = HttpResponseBuilder.response302("login_failed.html");
-                }
-            }else if(httpRequest.requestLine().path().equals("/user/userList")) {
-                if(httpRequest.headers().containsKey("Cookie") && httpRequest.headers().get("Cookie").contains("logined=true")) {
-                    httpResponse = HttpResponseBuilder.response302("list.html");
-                }
-                else {
-                    httpResponse = HttpResponseBuilder.response302("login.html");
-                }
-            }else{
-                httpResponse = HttpResponseBuilder.response200(parsedPath);
-            }
-
-            HttpResponseBuilder.buildHttpResponse(dos, httpResponse);
-            responseBody(dos, httpResponse.body());
-        } catch (IOException e) {
-            log.log(Level.SEVERE,e.getMessage());
+            requestMapper.proceed(request, response);
+        } catch (IOException | RuntimeException e) {
+            // 지원하지 않는 메서드, 빈 연결 등으로 파싱에 실패해도 스레드가 조용히 죽지 않게 로그를 남긴다.
+            log.log(Level.SEVERE, e.getMessage(), e);
         }
     }
-
-    private String routingPath(String path){
-        String defaultPath = "/";
-        String webappPath = "webapp";
-
-        if (path.equals(defaultPath)) return webappPath + "/index.html";
-        else return webappPath + path;
-    }
-
-    private void responseBody(DataOutputStream dos, byte[] body) {
-        try {
-            dos.write(body, 0, body.length);
-            dos.flush();
-        } catch (IOException e) {
-            log.log(Level.SEVERE, e.getMessage());
-        }
-    }
-
 }
