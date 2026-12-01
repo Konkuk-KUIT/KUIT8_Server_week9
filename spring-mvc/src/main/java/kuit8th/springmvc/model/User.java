@@ -1,4 +1,4 @@
-package model;
+package kuit8th.springmvc.model;
 
 import java.util.Objects;
 
