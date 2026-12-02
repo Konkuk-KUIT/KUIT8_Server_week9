@@ -104,7 +104,7 @@ KUIT8_Server_week9/
 
 ## 2단계 — Spring Boot로 옮기기
 
-- [ ] 제공된 `spring-mvc` 프로젝트를 실행하고, html·css를 `src/main/resources/static`으로 옮기기
+- [ ] 제공된 `spring-mvc` 프로젝트를 실행하고, html·css를 `custom-tomcat/src`으로 옮기기
 - [ ] `MemoryUserRepository`를 스프링 빈으로 등록하고 `getInstance()` 제거하기
 - [ ] `POST /user/signup` 회원가입
 - [ ] `POST /user/login` 로그인과 쿠키
